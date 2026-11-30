@@ -18,18 +18,19 @@ def _session(rows: list[tuple]) -> MagicMock:
 
 @pytest.mark.asyncio
 async def test_versoes_filters_status_and_groups() -> None:
-    session = _session([("2.5.10", 40), ("2.5.9", 12), ("SEM VERSÃO", 3)])
+    session = _session([("3.01", 40, 25), ("3.00", 12, 0), ("SEM VERSÃO", 3, None)])
 
     out = await bi_versoes({}, session)
 
     sql = str(session.execute.await_args.args[0])
     params = session.execute.await_args.args[1]
     assert "versaoat" in sql and "GROUP BY" in sql
+    assert "qtdsistemas = 1" in sql
     assert set(params.values()) == {"6 - ATIVO", "4 - BASE", "7 - ATIVO VPU"}
     assert out == [
-        {"versao": "2.5.10", "total": 40},
-        {"versao": "2.5.9", "total": 12},
-        {"versao": "SEM VERSÃO", "total": 3},
+        {"versao": "3.01", "total": 40, "single_system": 25},
+        {"versao": "3.00", "total": 12, "single_system": 0},
+        {"versao": "SEM VERSÃO", "total": 3, "single_system": 0},
     ]
 
 
@@ -54,6 +55,7 @@ async def test_versoes_camadas_uses_versao_column() -> None:
     sql = str(session.execute.await_args.args[0])
     params = session.execute.await_args.args[1]
     assert "TRIM(versao)" in sql and "versaoat" not in sql
+    assert "qtdsistemas" not in sql
     assert set(params.values()) == {"6 - ATIVO", "4 - BASE", "7 - ATIVO VPU"}
     assert out == [{"versao": "12.1.0", "total": 30}, {"versao": "SEM VERSÃO", "total": 2}]
 

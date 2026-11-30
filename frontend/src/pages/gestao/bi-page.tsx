@@ -7,7 +7,7 @@ interface GrupoItem { grupo: string; total: number; }
 interface FaixaItem { faixa: string; total: number; }
 interface SistemaItem { sistema: string; total: number; }
 interface AtualizItem { data: string; total: number; }
-interface VersaoItem { versao: string; total: number; }
+interface VersaoItem { versao: string; total: number; single_system?: number; }
 interface StatusItem { status: string; total: number; }
 
 const STATUS_BAR_COLORS: Record<string, string> = {
@@ -271,11 +271,21 @@ export default function BiPage({ onBack }: { onBack: () => void }) {
                 const semVersao = d.versao === 'SEM VERSÃO';
                 const destaque = highlight !== undefined && d.versao.trim() === highlight;
                 return (
-                  <div key={d.versao} title={`${d.versao}: ${d.total} clientes (${pct}%)`}
+                  <div key={d.versao} title={`${d.versao}: ${d.total} clientes (${pct}%)${destaque && d.single_system !== undefined ? ` — ${d.single_system} com 1 sistema` : ''}`}
                     style={{ flex: '1 1 0', minWidth: 44, display: 'flex', flexDirection: 'column', alignItems: 'center' }}>
                     <div style={{ fontSize: 10, fontWeight: 700, color: 'var(--ccm-ink)' }}>{d.total}</div>
                     <div style={{ fontSize: 9, color: 'var(--ccm-gray-medium)', marginBottom: 3 }}>{pct}%</div>
-                    <div style={{ width: '70%', maxWidth: 48, height: h, background: destaque ? HIGHLIGHT_COLOR : semVersao ? '#C3C3C3' : 'var(--ccm-blue)', borderRadius: '3px 3px 0 0' }} />
+                    {destaque && d.single_system !== undefined && h < 30 && (
+                      <div style={{ fontSize: 9, fontWeight: 700, color: HIGHLIGHT_COLOR, marginBottom: 2 }}>{d.single_system} c/ 1 sist.</div>
+                    )}
+                    <div style={{ width: '70%', maxWidth: 48, height: h, background: destaque ? HIGHLIGHT_COLOR : semVersao ? '#C3C3C3' : 'var(--ccm-blue)', borderRadius: '3px 3px 0 0', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'flex-start', paddingTop: 4, color: '#fff', overflow: 'hidden' }}>
+                      {destaque && d.single_system !== undefined && h >= 30 && (
+                        <>
+                          <span style={{ fontSize: 12, fontWeight: 700, lineHeight: 1 }}>{d.single_system}</span>
+                          <span style={{ fontSize: 8, fontWeight: 700, lineHeight: 1.2, textTransform: 'uppercase', textAlign: 'center' }}>1 sist.</span>
+                        </>
+                      )}
+                    </div>
                     <div style={{ width: '100%', borderTop: '1px solid var(--ccm-line)', marginTop: 0, paddingTop: 5, fontSize: 9, fontWeight: 700, color: 'var(--ccm-gray-dark)', textAlign: 'center', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{d.versao}</div>
                   </div>
                 );

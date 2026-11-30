@@ -411,22 +411,34 @@ async def bi_faixas_users(
 VERSOES_STATUS = ("6 - ATIVO", "4 - BASE", "7 - ATIVO VPU")
 
 
-async def _count_by_version(session: AsyncSession, column: str, event: str) -> list[dict]:
-    """Client count grouped by a version column (whitelisted) for active/base/VPU clients."""
+async def _count_by_version(
+    session: AsyncSession, column: str, event: str, with_single_system: bool = False
+) -> list[dict]:
+    """Client count grouped by a version column (whitelisted) for active/base/VPU clients.
+
+    with_single_system adds `single_system`: clients in that version with qtdsistemas = 1.
+    """
     if column not in ("versaoat", "versao"):
         raise ValueError(f"unsupported column: {column}")
     expr = f"COALESCE(NULLIF(TRIM({column}),''), 'SEM VERSÃO')"
+    single = ", SUM(CASE WHEN qtdsistemas = 1 THEN 1 ELSE 0 END) AS single_system" if with_single_system else ""
     try:
         result = await session.execute(
             text(
-                f"SELECT {expr} AS label, COUNT(*) AS total "
+                f"SELECT {expr} AS label, COUNT(*) AS total{single} "
                 "FROM tbl_linx WHERE status IN (:s1, :s2, :s3) "
                 f"GROUP BY {expr} "
                 "ORDER BY total DESC, label ASC"
             ),
             {"s1": VERSOES_STATUS[0], "s2": VERSOES_STATUS[1], "s3": VERSOES_STATUS[2]},
         )
-        return [{"versao": r[0] or "SEM VERSÃO", "total": int(r[1])} for r in result.fetchall()]
+        items: list[dict] = []
+        for r in result.fetchall():
+            item = {"versao": r[0] or "SEM VERSÃO", "total": int(r[1])}
+            if with_single_system:
+                item["single_system"] = int(r[2] or 0)
+            items.append(item)
+        return items
     except SQLAlchemyError:
         logger.exception(event)
         raise HTTPException(status_code=500, detail="Failed to load version statistics")
@@ -438,7 +450,7 @@ async def bi_versoes(
     session: Annotated[AsyncSession, Depends(get_db)],
 ) -> list[dict]:
     """Updater version chart (tbl_linx.versaoat)."""
-    return await _count_by_version(session, "versaoat", "bi_versoes_failed")
+    return await _count_by_version(session, "versaoat", "bi_versoes_failed", with_single_system=True)
 
 
 @router.get("/bi/versoes-camadas")
