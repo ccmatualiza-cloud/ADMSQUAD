@@ -20,6 +20,11 @@ class Settings(BaseSettings):
     app_port: int = 3001
     frontend_url: str = "http://localhost:5173"
 
+    # WhatsApp (Evolution API v2) — optional; endpoint answers 503 while empty
+    evolution_api_url: str = ""
+    evolution_api_key: str = ""
+    evolution_instance: str = ""
+
     @property
     def database_url(self) -> str:
         # quote_plus escapa caracteres especiais como @ na senha

@@ -5,7 +5,13 @@ from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.deps.auth import get_current_user, get_db
+from src.infrastructure import evolution_whatsapp
+from src.infrastructure.evolution_whatsapp import (
+    EvolutionNotConfiguredError,
+    EvolutionSendError,
+)
 from src.infrastructure.linx_releases import LinxReleasesError, linx_releases_service
+from src.logger import logger
 
 router = APIRouter(prefix="/api/cx", tags=["cx"])
 
@@ -943,6 +949,82 @@ async def enviar_email_atualizacao(
         raise
     except Exception as exc:
         raise HTTPException(status_code=500, detail="Erro ao enviar email: " + str(exc))
+
+
+# -- Enviar WhatsApp atualizacao (Evolution API) ------------------------------
+
+PACOTE_LABELS = {"EVO": "Evolutivo", "ESS": "Essencial", "ESP": "Especifico"}
+
+
+def build_whatsapp_message(
+    nome_cliente: str, pacote: str | None, dt_atualiza: str | None, link1: str
+) -> str:
+    """Same content as the update e-mail, formatted for WhatsApp."""
+    from datetime import datetime
+
+    pacote_raw = (pacote or "EVO").strip()
+    pacote_final = PACOTE_LABELS.get(pacote_raw, pacote_raw)
+    data_fmt = (dt_atualiza or "").strip() or datetime.now().strftime("%d/%m/%Y")
+    return (
+        f"*Atualização {nome_cliente} Concluída*\n\n"
+        f"Link para download dos arquivos clients, Pacote {pacote_final} "
+        f"- Executado no dia - {data_fmt}\n\n"
+        f"{link1.strip()}"
+    )
+
+
+@router.post("/consultar-atualizacao/{cod}/enviar-whatsapp")
+async def enviar_whatsapp_atualizacao(
+    cod: int,
+    _: Annotated[dict, Depends(get_current_user)],
+    session: Annotated[AsyncSession, Depends(get_db)],
+) -> dict:
+    try:
+        result = await session.execute(
+            text(
+                "SELECT razao, cliente, pacote, dt_atualiza, numberwhats, link1 "
+                "FROM tbl_linx WHERE cod = :cod"
+            ),
+            {"cod": cod},
+        )
+        row = result.fetchone()
+    except Exception as exc:  # noqa: BLE001
+        logger.error("whatsapp_load_client_failed", cod=cod, error=str(exc))
+        raise HTTPException(status_code=500, detail="Failed to load client") from exc
+
+    if not row:
+        raise HTTPException(status_code=404, detail="Client not found")
+
+    razao, cliente, pacote, dt_atualiza, numberwhats, link1 = row
+    numbers = evolution_whatsapp.parse_numbers(numberwhats)
+    if not numbers:
+        raise HTTPException(status_code=400, detail="Client has no valid WhatsApp number")
+    if not (link1 or "").strip():
+        raise HTTPException(status_code=400, detail="Client has no update link (link1)")
+
+    message = build_whatsapp_message(razao or cliente or "", pacote, dt_atualiza, link1)
+    service = evolution_whatsapp.build_service()
+
+    sent: list[str] = []
+    failed: list[str] = []
+    for number in numbers:
+        try:
+            await service.send_text(number, message)
+            sent.append(number)
+        except EvolutionNotConfiguredError as exc:
+            logger.error("whatsapp_not_configured", cod=cod)
+            raise HTTPException(
+                status_code=503, detail="WhatsApp integration is not configured"
+            ) from exc
+        except EvolutionSendError:
+            failed.append(number)
+
+    if not sent:
+        logger.error("whatsapp_send_failed", cod=cod, total=len(numbers))
+        raise HTTPException(status_code=502, detail="Failed to send WhatsApp message")
+
+    logger.info("whatsapp_sent", cod=cod, sent=len(sent), failed=len(failed))
+    return {"sent": True, "to": sent, "failed": failed}
 
 
 # -- Monitor: marcar email enviado ----------------------------------------

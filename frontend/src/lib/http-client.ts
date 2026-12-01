@@ -58,7 +58,8 @@ async function request<T>(
 
 export const http = {
   get:  <T>(path: string)                  => request<T>('GET',    path),
-  post: <T>(path: string, body: unknown)   => request<T>('POST',   path, body),
+  // retries = 0 para ações que não podem ser repetidas (ex.: envio de WhatsApp)
+  post: <T>(path: string, body: unknown, retries = 3) => request<T>('POST', path, body, retries),
   put:  <T>(path: string, body: unknown)   => request<T>('PUT',    path, body),
   del:  <T>(path: string)                  => request<T>('DELETE', path),
 };

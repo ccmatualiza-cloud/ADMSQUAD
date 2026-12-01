@@ -65,6 +65,38 @@ export default function ConsultarAtualizacaoLinx({ onBack }: { onBack: () => voi
     }
   };
 
+  const [sendingWhats, setSendingWhats] = useState<number | null>(null);
+
+  const whatsErrorMessage = (detail: string) => {
+    if (detail.includes('no valid WhatsApp number')) return 'Cliente sem número de WhatsApp válido (coluna numberwhats).';
+    if (detail.includes('link1')) return 'Cliente sem link da atualização (coluna link1).';
+    if (detail.includes('not configured')) return 'Integração com o WhatsApp não configurada no servidor.';
+    if (detail.includes('not found')) return 'Cliente não encontrado.';
+    if (detail.includes('Failed to send')) return 'A Evolution API não conseguiu enviar a mensagem.';
+    return detail || 'Erro desconhecido';
+  };
+
+  const handleWhatsApp = async (cod: number, razao: string) => {
+    if (sendingWhats !== null) return;
+    if (!confirm('Deseja enviar pelo WhatsApp a mensagem da última atualização de "' + razao + '"?')) return;
+    setSendingWhats(cod);
+    try {
+      // sem retry: evita mensagem duplicada no WhatsApp do cliente
+      const res = await http.post<{ sent: boolean; to: string[]; failed: string[] }>(
+        '/api/cx/consultar-atualizacao/' + cod + '/enviar-whatsapp', {}, 0,
+      );
+      if (res.failed.length > 0) {
+        alert('Mensagem enviada para ' + res.to.join(', ') + '.\nFalha ao enviar para ' + res.failed.join(', ') + '.');
+      } else {
+        alert('Mensagem de WhatsApp enviada com sucesso!');
+      }
+    } catch (err: unknown) {
+      alert('Erro ao enviar WhatsApp: ' + whatsErrorMessage(err instanceof Error ? err.message : ''));
+    } finally {
+      setSendingWhats(null);
+    }
+  };
+
   const th = { color: '#fff', fontWeight: 700, textTransform: 'uppercase' as const, letterSpacing: '.05em', padding: '10px 12px', textAlign: 'left' as const, fontSize: 10, whiteSpace: 'nowrap' as const };
   const td = { padding: '9px 12px', fontSize: 12, whiteSpace: 'nowrap' as const };
 
@@ -149,6 +181,13 @@ export default function ConsultarAtualizacaoLinx({ onBack }: { onBack: () => voi
                       <button className="btn btn-sm" style={{ background: '#1DB954', color: '#fff', fontSize: 10, padding: '2px 8px', lineHeight: 1 }}
                         onClick={() => handleEmail(c.cod, c.razao || '')} title="Enviar email de atualizacao">
                         <i className="bi bi-envelope-fill" />
+                      </button>
+                      <button className="btn btn-sm" style={{ background: '#25D366', color: '#fff', fontSize: 10, padding: '2px 8px', lineHeight: 1, marginLeft: 4 }}
+                        onClick={() => handleWhatsApp(c.cod, c.razao || '')} disabled={sendingWhats !== null}
+                        title="Enviar WhatsApp da última atualização">
+                        {sendingWhats === c.cod
+                          ? <span className="spinner-border spinner-border-sm" style={{ width: 10, height: 10, borderWidth: 2 }} />
+                          : <i className="bi bi-whatsapp" />}
                       </button>
                     </td>
                   </tr>
